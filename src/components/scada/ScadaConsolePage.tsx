@@ -35,6 +35,17 @@ import { OperatorControlPanel } from "./components/OperatorControlPanel";
 import { ScadaPageId } from "./components/Sidebar";
 import { TelemetryStream } from "./components/TelemetryStream";
 import { TrafficAnalytics } from "./components/TrafficAnalytics";
+import {
+  useAcknowledgeControllerMutation,
+  useCreateJunctionMutation,
+  useEmergencyOverrideMutation,
+  useGetAuditRecordsQuery,
+  useGetJunctionsQuery,
+  useGetTelemetryQuery,
+  useIngestTelemetryMutation,
+  useRequestManualGreenMutation,
+  useReturnToAutomaticMutation,
+} from "@/redux/features/scada/scadaApi";
 
 export const ScadaConsolePage: React.FC = () => {
   const [activePage, setActivePage] = useState<ScadaPageId>("overview");
@@ -44,6 +55,45 @@ export const ScadaConsolePage: React.FC = () => {
   const [auditRecords, setAuditRecords] = useState(INITIAL_AUDIT_RECORDS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  // Live RTK Query polling (2s) with graceful fallback when backend is offline
+  const {
+    data: apiJunctions,
+    isError: junctionsError,
+  } = useGetJunctionsQuery(undefined, { pollingInterval: 2000 });
+  const { data: apiTelemetry } = useGetTelemetryQuery(undefined, {
+    pollingInterval: 2000,
+  });
+  const { data: apiAudit } = useGetAuditRecordsQuery(undefined, {
+    pollingInterval: 2000,
+  });
+
+  const [triggerManualGreenApi] = useRequestManualGreenMutation();
+  const [triggerReturnAutoApi] = useReturnToAutomaticMutation();
+  const [triggerEmergencyApi] = useEmergencyOverrideMutation();
+  const [triggerAckApi] = useAcknowledgeControllerMutation();
+  const [triggerIngestTelemetryApi] = useIngestTelemetryMutation();
+  useCreateJunctionMutation();
+
+  const isBackendConnected = Boolean(apiJunctions && !junctionsError);
+
+  useEffect(() => {
+    if (apiJunctions && apiJunctions.length > 0) {
+      setJunctions(apiJunctions);
+    }
+  }, [apiJunctions]);
+
+  useEffect(() => {
+    if (apiTelemetry) {
+      setTelemetry(apiTelemetry);
+    }
+  }, [apiTelemetry]);
+
+  useEffect(() => {
+    if (apiAudit) {
+      setAuditRecords(apiAudit);
+    }
+  }, [apiAudit]);
 
   const appendAudit = (
     eventType: AuditRecord["eventType"],
@@ -185,6 +235,11 @@ export const ScadaConsolePage: React.FC = () => {
       return;
     }
     setErrorBanner(null);
+    if (isBackendConnected) {
+      triggerManualGreenApi({ id: selectedJunction.id, body: { direction: dir } })
+        .unwrap()
+        .catch(() => setErrorBanner(`Failed to send MANUAL_GREEN_REQUEST (${dir}) to backend.`));
+    }
     const isNS = dir === "NORTH" || dir === "SOUTH";
     updateSelectedJunction((j) => ({
       ...j,
@@ -228,6 +283,11 @@ export const ScadaConsolePage: React.FC = () => {
 
   const handleReturnToAutomatic = () => {
     setErrorBanner(null);
+    if (isBackendConnected) {
+      triggerReturnAutoApi(selectedJunction.id)
+        .unwrap()
+        .catch(() => setErrorBanner(`Failed to send RETURN_TO_AUTOMATIC to backend.`));
+    }
     updateSelectedJunction((j) => ({
       ...j,
       operatingMode: "AUTOMATIC",
@@ -248,6 +308,11 @@ export const ScadaConsolePage: React.FC = () => {
 
   const handleTriggerEmergency = (dir: Direction) => {
     setErrorBanner(null);
+    if (isBackendConnected) {
+      triggerEmergencyApi({ id: selectedJunction.id, body: { direction: dir } })
+        .unwrap()
+        .catch(() => setErrorBanner(`Failed to trigger EMERGENCY_OVERRIDE (${dir}) on backend.`));
+    }
     const isNS = dir === "NORTH" || dir === "SOUTH";
     updateSelectedJunction((j) => ({
       ...j,
@@ -357,6 +422,15 @@ export const ScadaConsolePage: React.FC = () => {
       setErrorBanner(null);
     }
 
+    if (isBackendConnected && (health === "ACKNOWLEDGED" || health === "NACK")) {
+      triggerAckApi({
+        id: selectedJunction.id,
+        body: { health, message: `SIMULATED PLC RESPONSE: ${health}` },
+      })
+        .unwrap()
+        .catch(() => setErrorBanner(`Failed to send controller ${health} to backend.`));
+    }
+
     updateSelectedJunction((j) => ({
       ...j,
       controllerHealth: health,
@@ -393,6 +467,18 @@ export const ScadaConsolePage: React.FC = () => {
         ? "FLK"
         : "EMP";
     const vehId = `${prefix}-${Math.floor(100 + Math.random() * 899)}`;
+
+    if (isBackendConnected) {
+      triggerIngestTelemetryApi({
+        junctionId: selectedJunction.id,
+        vehicleId: vehId,
+        vehicleType: type,
+        direction: dir,
+        eventType: action,
+      })
+        .unwrap()
+        .catch(() => setErrorBanner(`Failed to ingest telemetry ${action} to backend.`));
+    }
 
     updateSelectedJunction((j) => {
       const currentQ = j.signals[dir].queue;
@@ -493,9 +579,19 @@ export const ScadaConsolePage: React.FC = () => {
                 onSelect={setSelectedId}
               />
               <div className="flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs">
-                <Server className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <Server
+                  className={`h-3.5 w-3.5 ${
+                    isBackendConnected ? "text-[#38BDF8]" : "text-[#F59E0B]"
+                  }`}
+                />
                 <span className="text-[#94A3B8]">API:</span>
-                <span className="font-semibold text-[#22C55E]">CONNECTED</span>
+                <span
+                  className={`font-semibold ${
+                    isBackendConnected ? "text-[#22C55E]" : "text-[#F59E0B]"
+                  }`}
+                >
+                  {isBackendConnected ? "CONNECTED" : "SIMULATION"}
+                </span>
               </div>
               <div className="flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs">
                 <Cpu
