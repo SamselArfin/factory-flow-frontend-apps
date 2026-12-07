@@ -14,6 +14,7 @@ import {
   INITIAL_TELEMETRY,
 } from "./mockData";
 import {
+  AuditRecord,
   ControllerHealth,
   Direction,
   JunctionConfig,
@@ -37,8 +38,38 @@ export const ScadaConsolePage: React.FC = () => {
   const [junctions, setJunctions] = useState<JunctionConfig[]>(INITIAL_JUNCTIONS);
   const [selectedId, setSelectedId] = useState<string>(INITIAL_JUNCTIONS[0].id);
   const [telemetry, setTelemetry] = useState<TelemetryEvent[]>(INITIAL_TELEMETRY);
-  const [auditRecords] = useState(INITIAL_AUDIT_RECORDS);
+  const [auditRecords, setAuditRecords] = useState(INITIAL_AUDIT_RECORDS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const appendAudit = (
+    eventType: AuditRecord["eventType"],
+    direction: Direction | "ALL",
+    operatingMode: JunctionConfig["operatingMode"],
+    desiredState: string,
+    actualState: string,
+    result: "ACCEPTED" | "REJECTED" | "SAFE_FALLBACK",
+    reason: string
+  ) => {
+    const nowStr = new Date().toTimeString().slice(0, 8);
+    setAuditRecords((prev) => [
+      {
+        id: `AUD-${Date.now().toString().slice(-5)}`,
+        timestamp: nowStr,
+        eventType,
+        junctionId: selectedJunction.id,
+        junctionName: selectedJunction.name,
+        direction: direction === "ALL" ? "NORTH" : direction,
+        vehicleType: eventType.includes("EMERGENCY") ? "EMERGENCY" : "TRUCK",
+        operatingMode,
+        desiredState,
+        actualState,
+        result,
+        details: reason,
+      },
+      ...prev,
+    ]);
+  };
 
   const selectedJunction =
     junctions.find((j) => j.id === selectedId) || junctions[0];
@@ -133,6 +164,24 @@ export const ScadaConsolePage: React.FC = () => {
   };
 
   const handleManualGreenRequest = (dir: Direction) => {
+    if (
+      selectedJunction.operatingMode === "EMERGENCY" ||
+      selectedJunction.operatingMode === "FAIL_SAFE"
+    ) {
+      const msg = `MANUAL_GREEN_REQUEST (${dir}) REJECTED: Cannot override active ${selectedJunction.operatingMode} mode.`;
+      setErrorBanner(msg);
+      appendAudit(
+        "MANUAL_GREEN_REQUEST",
+        dir,
+        selectedJunction.operatingMode,
+        `${dir}:GREEN`,
+        `${dir}:${selectedJunction.signals[dir].actual}`,
+        "REJECTED",
+        msg
+      );
+      return;
+    }
+    setErrorBanner(null);
     const isNS = dir === "NORTH" || dir === "SOUTH";
     updateSelectedJunction((j) => ({
       ...j,
@@ -162,20 +211,40 @@ export const ScadaConsolePage: React.FC = () => {
         },
       },
     }));
+    appendAudit(
+      "MANUAL_GREEN_REQUEST",
+      dir,
+      "MANUAL",
+      isNS ? "NS:GREEN, EW:RED" : "EW:GREEN, NS:RED",
+      isNS ? "NS:GREEN, EW:RED" : "EW:GREEN, NS:RED",
+      "ACCEPTED",
+      `Operator manual green activated for ${dir}`
+    );
     showToast(`Manual GREEN phase activated for ${dir} on ${selectedJunction.id}`);
   };
 
   const handleReturnToAutomatic = () => {
+    setErrorBanner(null);
     updateSelectedJunction((j) => ({
       ...j,
       operatingMode: "AUTOMATIC",
       status: "OPERATIONAL",
       lastAckMessage: `PLC: RETURN_TO_AUTOMATIC_OK`,
     }));
+    appendAudit(
+      "RETURN_TO_AUTOMATIC",
+      "ALL",
+      "AUTOMATIC",
+      "AUTO_CYCLE",
+      "AUTO_CYCLE",
+      "ACCEPTED",
+      `Returned ${selectedJunction.id} to deterministic automatic scheduling`
+    );
     showToast(`${selectedJunction.id} returned to AUTOMATIC mode`);
   };
 
   const handleTriggerEmergency = (dir: Direction) => {
+    setErrorBanner(null);
     const isNS = dir === "NORTH" || dir === "SOUTH";
     updateSelectedJunction((j) => ({
       ...j,
@@ -183,38 +252,127 @@ export const ScadaConsolePage: React.FC = () => {
       activePhase: isNS ? "NS_GREEN" : "EW_GREEN",
       lastAckMessage: `PLC: EMERGENCY_PREEMPTION (${dir}) LOCKED`,
       signals: {
-        ...j.signals,
-        [dir]: {
-          desired: "GREEN",
-          actual: "GREEN",
-          queue: [
-            {
-              id: `AMB-${Math.floor(100 + Math.random() * 899)}`,
-              type: "EMERGENCY",
-              direction: dir,
-              arrivedAt: new Date().toTimeString().slice(0, 8),
-              waitSeconds: 0,
-            },
-            ...j.signals[dir].queue,
-          ],
+        NORTH: {
+          ...j.signals.NORTH,
+          desired: isNS ? "GREEN" : "RED",
+          actual: isNS ? "GREEN" : "RED",
+          queue:
+            dir === "NORTH"
+              ? [
+                  {
+                    id: `AMB-${Math.floor(100 + Math.random() * 899)}`,
+                    type: "EMERGENCY",
+                    direction: dir,
+                    arrivedAt: new Date().toTimeString().slice(0, 8),
+                    waitSeconds: 0,
+                  },
+                  ...j.signals.NORTH.queue,
+                ]
+              : j.signals.NORTH.queue,
+        },
+        SOUTH: {
+          ...j.signals.SOUTH,
+          desired: isNS ? "GREEN" : "RED",
+          actual: isNS ? "GREEN" : "RED",
+          queue:
+            dir === "SOUTH"
+              ? [
+                  {
+                    id: `AMB-${Math.floor(100 + Math.random() * 899)}`,
+                    type: "EMERGENCY",
+                    direction: dir,
+                    arrivedAt: new Date().toTimeString().slice(0, 8),
+                    waitSeconds: 0,
+                  },
+                  ...j.signals.SOUTH.queue,
+                ]
+              : j.signals.SOUTH.queue,
+        },
+        EAST: {
+          ...j.signals.EAST,
+          desired: !isNS ? "GREEN" : "RED",
+          actual: !isNS ? "GREEN" : "RED",
+          queue:
+            dir === "EAST"
+              ? [
+                  {
+                    id: `AMB-${Math.floor(100 + Math.random() * 899)}`,
+                    type: "EMERGENCY",
+                    direction: dir,
+                    arrivedAt: new Date().toTimeString().slice(0, 8),
+                    waitSeconds: 0,
+                  },
+                  ...j.signals.EAST.queue,
+                ]
+              : j.signals.EAST.queue,
+        },
+        WEST: {
+          ...j.signals.WEST,
+          desired: !isNS ? "GREEN" : "RED",
+          actual: !isNS ? "GREEN" : "RED",
+          queue:
+            dir === "WEST"
+              ? [
+                  {
+                    id: `AMB-${Math.floor(100 + Math.random() * 899)}`,
+                    type: "EMERGENCY",
+                    direction: dir,
+                    arrivedAt: new Date().toTimeString().slice(0, 8),
+                    waitSeconds: 0,
+                  },
+                  ...j.signals.WEST.queue,
+                ]
+              : j.signals.WEST.queue,
         },
       },
     }));
+    appendAudit(
+      "EMERGENCY_OVERRIDE",
+      dir,
+      "EMERGENCY",
+      isNS ? "NS:GREEN, EW:RED" : "EW:GREEN, NS:RED",
+      isNS ? "NS:GREEN, EW:RED" : "EW:GREEN, NS:RED",
+      "ACCEPTED",
+      `Emergency vehicle preemption locked on ${dir}; opposing axis forced RED`
+    );
     showToast(`EMERGENCY preemption triggered on ${dir}`);
   };
 
   const handleControllerSim = (health: ControllerHealth) => {
+    const nextMode =
+      health === "OFFLINE"
+        ? "FAIL_SAFE"
+        : health === "NACK" || health === "PENDING_ACK"
+        ? "DEGRADED"
+        : selectedJunction.operatingMode;
+
+    if (health === "OFFLINE" || health === "NACK") {
+      setErrorBanner(
+        `Controller on ${selectedJunction.name} reported ${health}. Junction entered ${nextMode} mode.`
+      );
+    } else {
+      setErrorBanner(null);
+    }
+
     updateSelectedJunction((j) => ({
       ...j,
       controllerHealth: health,
-      operatingMode:
-        health === "OFFLINE"
-          ? "FAIL_SAFE"
-          : health === "NACK" || health === "PENDING_ACK"
-          ? "DEGRADED"
-          : j.operatingMode,
+      operatingMode: nextMode,
       lastAckMessage: `SIMULATED PLC RESPONSE: ${health}`,
     }));
+    appendAudit(
+      health === "OFFLINE"
+        ? "MODE_CHANGE"
+        : health === "NACK"
+        ? "CONTROLLER_NACK"
+        : "CONTROLLER_ACK",
+      "ALL",
+      nextMode,
+      "SYNC_CHECK",
+      health,
+      health === "ONLINE" ? "ACCEPTED" : "SAFE_FALLBACK",
+      `Simulated PLC controller response: ${health}`
+    );
     showToast(`Controller state simulated: ${health}`);
   };
 
@@ -301,6 +459,22 @@ export const ScadaConsolePage: React.FC = () => {
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 rounded-lg border border-[#38BDF8]/50 bg-[#172033] px-4 py-2.5 text-xs font-semibold text-[#F8FAFC] shadow-xl">
           {toastMsg}
+        </div>
+      )}
+
+      {/* Error / Safety Interlock Banner */}
+      {errorBanner && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#EF4444]/60 bg-[#EF4444]/10 px-4 py-3 text-xs text-[#FCA5A5]">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+            <span className="font-mono font-semibold">{errorBanner}</span>
+          </div>
+          <button
+            onClick={() => setErrorBanner(null)}
+            className="rounded px-2 py-1 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#EF4444]/20 cursor-pointer"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

@@ -9,12 +9,21 @@ interface AuditHistoryTableProps {
 export const AuditHistoryTable: React.FC<AuditHistoryTableProps> = ({
   records,
 }) => {
+  const [eventTypeFilter, setEventTypeFilter] = useState<string>("ALL");
   const [directionFilter, setDirectionFilter] = useState<string>("ALL");
   const [modeFilter, setModeFilter] = useState<string>("ALL");
   const [selectedRecord, setSelectedRecord] = useState<AuditRecord | null>(null);
 
+  const eventTypes = useMemo(
+    () => Array.from(new Set(records.map((r) => r.eventType))),
+    [records]
+  );
+
   const filtered = useMemo(() => {
     return records.filter((r) => {
+      if (eventTypeFilter !== "ALL" && r.eventType !== eventTypeFilter) {
+        return false;
+      }
       if (directionFilter !== "ALL" && r.direction !== directionFilter) {
         return false;
       }
@@ -23,7 +32,7 @@ export const AuditHistoryTable: React.FC<AuditHistoryTableProps> = ({
       }
       return true;
     });
-  }, [records, directionFilter, modeFilter]);
+  }, [records, eventTypeFilter, directionFilter, modeFilter]);
 
   return (
     <div className="rounded-xl border border-[#334155] bg-[#172033] p-4 space-y-4">
@@ -36,6 +45,18 @@ export const AuditHistoryTable: React.FC<AuditHistoryTableProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Filter className="h-3.5 w-3.5 text-[#94A3B8]" />
+          <select
+            value={eventTypeFilter}
+            onChange={(e) => setEventTypeFilter(e.target.value)}
+            className="rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#F8FAFC]"
+          >
+            <option value="ALL">All Events</option>
+            {eventTypes.map((et) => (
+              <option key={et} value={et}>
+                {et}
+              </option>
+            ))}
+          </select>
           <select
             value={directionFilter}
             onChange={(e) => setDirectionFilter(e.target.value)}
