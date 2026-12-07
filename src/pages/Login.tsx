@@ -5,7 +5,7 @@ import { Lock, ShieldAlert, UserCheck, ArrowRight } from "lucide-react";
 const Login: React.FC = () => {
   const navigate = useNavigate();
   const [operatorId, setOperatorId] = useState("OP-104");
-  const [password, setPassword] = useState("••••••••");
+  const [password, setPassword] = useState("admin1234");
   const [error, setError] = useState("");
 
   const handleLogin = (e: React.FormEvent) => {
@@ -93,7 +93,8 @@ const Login: React.FC = () => {
         </form>
 
         <div className="mt-5 border-t border-[#334155] pt-4 text-center text-[11px] text-[#94A3B8]">
-          Demo credentials pre-filled · Static Operator Session
+          Demo Credentials: <span className="font-mono text-[#F8FAFC]">OP-104</span> /{" "}
+          <span className="font-mono text-[#F8FAFC]">admin1234</span> · Static Operator Session
         </div>
       </div>
     </div>
