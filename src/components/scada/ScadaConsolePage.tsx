@@ -4,7 +4,9 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowUpDown,
+  Clock,
   Cpu,
+  Server,
   ShieldAlert,
   Truck,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import { ControllerStatusCard } from "./components/ControllerStatusCard";
 import { DashboardLayout } from "./components/DashboardLayout";
 import { IntersectionMap } from "./components/IntersectionMap";
 import { JunctionManagementForm } from "./components/JunctionManagementForm";
+import { JunctionSelector } from "./components/JunctionSelector";
 import { OperatingModeBadge } from "./components/OperatingModeBadge";
 import { OperatorControlPanel } from "./components/OperatorControlPanel";
 import { ScadaPageId } from "./components/Sidebar";
@@ -481,6 +484,48 @@ export const ScadaConsolePage: React.FC = () => {
       {/* OVERVIEW */}
       {activePage === "overview" && (
         <div className="space-y-5">
+          {/* Operational Context & Junction Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#334155] bg-[#172033]/80 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <JunctionSelector
+                junctions={junctions}
+                selectedId={selectedJunction.id}
+                onSelect={setSelectedId}
+              />
+              <div className="flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs">
+                <Server className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span className="text-[#94A3B8]">API:</span>
+                <span className="font-semibold text-[#22C55E]">CONNECTED</span>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs">
+                <Cpu
+                  className={`h-3.5 w-3.5 ${
+                    selectedJunction.controllerHealth !== "OFFLINE"
+                      ? "text-[#22C55E]"
+                      : "text-[#EF4444]"
+                  }`}
+                />
+                <span className="text-[#94A3B8]">PLC:</span>
+                <span
+                  className={`font-semibold ${
+                    selectedJunction.controllerHealth !== "OFFLINE"
+                      ? "text-[#22C55E]"
+                      : "text-[#EF4444]"
+                  }`}
+                >
+                  {selectedJunction.controllerHealth}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#94A3B8]">
+              <Clock className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <span>Last Sync:</span>
+              <span className="font-mono text-[#F8FAFC]">
+                {selectedJunction.lastSync}
+              </span>
+            </div>
+          </div>
+
           {/* 6 KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <div className="rounded-xl border border-[#334155] bg-[#172033] p-3.5">

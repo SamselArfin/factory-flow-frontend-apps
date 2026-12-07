@@ -1,14 +1,6 @@
 import React from "react";
-import {
-  Bell,
-  Clock,
-  Cpu,
-  Menu,
-  Server,
-  UserCheck,
-} from "lucide-react";
+import { Bell, Menu, UserCheck } from "lucide-react";
 import { JunctionConfig } from "../types";
-import { JunctionSelector } from "./JunctionSelector";
 import { ScadaPageId } from "./Sidebar";
 
 interface TopbarProps {
@@ -33,14 +25,10 @@ const PAGE_TITLES: Record<ScadaPageId, string> = {
 
 export const Topbar: React.FC<TopbarProps> = ({
   activePage,
-  junctions,
   selectedJunction,
-  onSelectJunction,
   onOpenMobileSidebar,
   notificationCount,
 }) => {
-  const controllerOnline = selectedJunction.controllerHealth !== "OFFLINE";
-
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#334155] bg-[#111827]/95 px-4 backdrop-blur-sm">
       <div className="flex items-center gap-3">
@@ -64,43 +52,6 @@ export const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       <div className="flex items-center gap-2.5 sm:gap-3">
-        <JunctionSelector
-          junctions={junctions}
-          selectedId={selectedJunction.id}
-          onSelect={onSelectJunction}
-        />
-
-        {/* Backend Connection */}
-        <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#172033] px-2.5 py-1.5 text-xs">
-          <Server className="h-3.5 w-3.5 text-[#38BDF8]" />
-          <span className="text-[#94A3B8]">API:</span>
-          <span className="font-semibold text-[#22C55E]">CONNECTED</span>
-        </div>
-
-        {/* Controller Status */}
-        <div className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#172033] px-2.5 py-1.5 text-xs">
-          <Cpu
-            className={`h-3.5 w-3.5 ${
-              controllerOnline ? "text-[#22C55E]" : "text-[#EF4444]"
-            }`}
-          />
-          <span className="text-[#94A3B8]">PLC:</span>
-          <span
-            className={`font-semibold ${
-              controllerOnline ? "text-[#22C55E]" : "text-[#EF4444]"
-            }`}
-          >
-            {selectedJunction.controllerHealth}
-          </span>
-        </div>
-
-        {/* Last Sync */}
-        <div className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#334155] bg-[#172033] px-2.5 py-1.5 text-xs text-[#94A3B8]">
-          <Clock className="h-3.5 w-3.5 text-[#38BDF8]" />
-          <span className="font-mono text-[#F8FAFC]">
-            {selectedJunction.lastSync}
-          </span>
-        </div>
 
         {/* Notifications */}
         <button

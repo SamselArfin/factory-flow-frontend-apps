@@ -26,7 +26,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#0B1120] text-[#F8FAFC]">
+    <div className="flex h-screen overflow-hidden bg-[#0B1120] text-[#F8FAFC]">
       <Sidebar
         activePage={activePage}
         onSelectPage={onSelectPage}
